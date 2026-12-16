@@ -106,13 +106,15 @@ platform offers it, and the critical section no longer contains any I/O.
 ```
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
-./build/store_test     # 11 tests
+./build/store_test     # 13 tests
 ./build/crash_test 20  # SIGKILL rounds
 ```
 
 `store_test` covers the basics, reopen-and-replay, a torn tail record, a
-flipped bit inside a value, compaction with concurrent readers, and segment
-rollover.
+flipped bit inside a value, compaction with concurrent readers, segment
+rollover, and group commit: six threads writing durably at once, every
+acknowledged write readable after reopen, with proof that the flushes were
+actually shared.
 
 `crash_test` is the one that matters. A child process writes in a loop and
 reports each acknowledged write through a pipe. The parent kills it with
@@ -139,7 +141,7 @@ sanitizer over the tests and not only the library.
 
 ## Benchmarks
 
-`./build/bench 50000 256 200000` — 50,000 records, 256-byte values, 200,000
+`./build/bench 40000 256 150000` — 40,000 records, 256-byte values, 150,000
 random reads, compared against SQLite at a matched durability setting.
 
 Measured on a 2-core Linux container with a virtualised filesystem. Absolute
@@ -150,28 +152,52 @@ point.
 
 | | ops/s | p50 | p99 | p99.9 |
 |---|---|---|---|---|
-| kvstore `sync=always` | 13,640 | 66.2 us | 150.1 us | 395.3 us |
-| sqlite `synchronous=FULL` | 19,028 | 50.8 us | 100.4 us | 488.8 us |
+| kvstore `sync=always` | 9,895 | 73.9 us | 308.0 us | 4,162.6 us |
+| sqlite `synchronous=FULL` | 13,985 | 52.2 us | 234.8 us | 4,102.2 us |
 
 **Buffered writes, durability left to the OS**
 
 | | ops/s | p50 | p99 | p99.9 |
 |---|---|---|---|---|
-| kvstore `sync=os` | 691,249 | 1.1 us | 3.1 us | 17.2 us |
-| sqlite `synchronous=OFF` | 181,728 | 4.4 us | 16.6 us | 111.3 us |
+| kvstore `sync=os` | 652,113 | 1.1 us | 3.3 us | 15.9 us |
+| sqlite `synchronous=OFF` | 175,408 | 4.5 us | 19.3 us | 123.0 us |
 
 **Random point reads**
 
 | | ops/s | p50 | p99 | p99.9 |
 |---|---|---|---|---|
-| kvstore `get` | 1,105,123 | 0.8 us | 1.5 us | 17.7 us |
-| sqlite `select` | 351,461 | 2.6 us | 4.4 us | 48.3 us |
+| kvstore `get` | 809,783 | 1.1 us | 1.9 us | 19.6 us |
+| sqlite `select` | 311,216 | 3.0 us | 4.9 us | 50.9 us |
 
-SQLite is faster at durable writes, by about 40%. That is the honest result
-and it is not surprising: kvstore pays one `fsync` per put, while SQLite's WAL
-lets the engine amortise the device round trip. Matching it would mean group
-commit, batching concurrent writers into a single flush. That is the obvious
-next piece of work and it is not implemented here.
+Single-threaded, SQLite is faster at durable writes. That is the honest
+result and it is not surprising: one `fsync` per put is one device round trip
+per put, while SQLite's WAL amortises it.
+
+**Group commit**
+
+The answer to that is to stop making every writer pay separately. When writers
+overlap, the first one to find no flush running becomes the leader: it notes
+how far the log has been appended, `fsync`s once outside the lock so the others
+can keep appending meanwhile, then publishes that mark and wakes everyone whose
+write it covered.
+
+| Writers | Group commit | ops/s | p50 | writes per flush |
+|---|---|---|---|---|
+| 1 | off | 10,147 | 72.4 us | 1.0 |
+| 1 | on | 8,086 | 81.3 us | 1.0 |
+| 4 | off | 8,060 | 239.7 us | 1.0 |
+| 4 | on | 10,500 | 213.2 us | 2.3 |
+| 8 | off | 8,042 | 492.5 us | 1.0 |
+| 8 | on | 15,778 | 277.2 us | 4.2 |
+
+A single writer is slightly slower with it on, and that is the trade: there is
+nobody to batch with, so the condition variable is pure overhead. With eight
+writers one flush covers four writes and throughput nearly doubles, past
+single-threaded SQLite. It is on by default and `Options::group_commit`
+turns it off.
+
+What it does not change is the guarantee. `Put` still returns only once the
+record is on the device; it may simply have travelled there in company.
 
 Where kvstore wins is the part its design is actually about: appends with no
 B-tree to maintain, and reads that are one hash lookup and one `pread` with no
@@ -181,10 +207,12 @@ page cache of its own to walk.
 
 - The index lives in memory, so key count is bounded by RAM. Roughly 100 bytes
   per key here.
-- One writer. Concurrent writers serialise on the index lock.
+- One writer at a time. Concurrent writers serialise on the index lock for
+  the append itself, though group commit means they no longer serialise on
+  the flush.
 - No range scans. A hash index has no ordering; that needs an LSM tree or a
   B-tree.
-- No group commit, as above.
+
 - Compaction is manual. There is no background thread deciding when to run it.
 
 ## Layout

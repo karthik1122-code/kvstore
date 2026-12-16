@@ -11,6 +11,7 @@
 #include <cstring>
 #include <filesystem>
 #include <random>
+#include <thread>
 #include <string>
 #include <vector>
 
@@ -192,6 +193,50 @@ Summary BenchSqliteReads(const std::string& path,
 }
 #endif
 
+// Durable writes from several threads at once.
+//
+// Group commit only has anything to do when writers overlap: one thread
+// flushing alone still pays for one device round trip. This is the shape of
+// load it exists for.
+Summary BenchKvConcurrent(const std::string& dir,
+                          const std::vector<std::string>& keys,
+                          const std::string& value, int threads,
+                          bool group_commit, double* writes_per_flush) {
+  fs::remove_all(dir);
+  kvstore::Options options;
+  options.sync = kvstore::Sync::kAlways;
+  options.group_commit = group_commit;
+  std::unique_ptr<kvstore::Store> store;
+  if (!kvstore::Store::Open(dir, options, &store).ok()) return {};
+
+  std::vector<std::vector<double>> samples(threads);
+  const std::size_t share = keys.size() / threads;
+  const auto started = Clock::now();
+  std::vector<std::thread> workers;
+  for (int t = 0; t < threads; ++t) {
+    workers.emplace_back([&, t] {
+      samples[t].reserve(share);
+      for (std::size_t i = t * share; i < (t + 1) * share; ++i) {
+        const auto before = Clock::now();
+        store->Put(keys[i], value);
+        samples[t].push_back(
+            std::chrono::duration<double, std::micro>(Clock::now() - before)
+                .count());
+      }
+    });
+  }
+  for (auto& worker : workers) worker.join();
+  const double seconds =
+      std::chrono::duration<double>(Clock::now() - started).count();
+
+  std::vector<double> all;
+  for (auto& part : samples) all.insert(all.end(), part.begin(), part.end());
+  if (writes_per_flush != nullptr) {
+    *writes_per_flush = store->GetStats().writes_per_flush;
+  }
+  return Summarize(all, seconds);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -218,6 +263,22 @@ int main(int argc, char** argv) {
 #ifdef KVSTORE_HAVE_SQLITE
   Report("sqlite synchronous=OFF", BenchSqliteWrites(sqlite_path, keys, value, false));
 #endif
+
+  std::printf("\nDurable writes from several threads (fsync on every write)\n");
+  for (const int threads : {1, 4, 8}) {
+    for (const bool group : {false, true}) {
+      double batch = 0;
+      char label[64];
+      std::snprintf(label, sizeof(label), "%d thread%s group=%s", threads,
+                    threads == 1 ? " " : "s", group ? "on " : "off");
+      const Summary summary =
+          BenchKvConcurrent(dir, keys, value, threads, group, &batch);
+      std::printf("  %-26s %10.0f ops/s   p50 %8.1f us   p99 %9.1f us   "
+                  "%5.1f writes/flush\n",
+                  label, summary.ops_per_second, summary.p50_us,
+                  summary.p99_us, batch);
+    }
+  }
 
   std::printf("\nRandom point reads from a warm store\n");
   Report("kvstore get", BenchKvReads(dir, keys, reads));

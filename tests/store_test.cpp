@@ -291,6 +291,67 @@ TEST(SegmentsRollOverAtTheConfiguredSize) {
   fs::remove_all(dir);
 }
 
+TEST(GroupCommitKeepsEveryAcknowledgedWrite) {
+  // Many writers, every one of them durable on return. Whatever batching
+  // happens underneath, no write may be lost or garbled.
+  const std::string dir = TempDir("group");
+  Options options;
+  options.sync = Sync::kAlways;
+  options.group_commit = true;
+  auto store = OpenAt(dir, options);
+  CHECK(store != nullptr);
+
+  const int threads = 6;
+  const int each = 150;
+  std::vector<std::thread> writers;
+  for (int t = 0; t < threads; ++t) {
+    writers.emplace_back([&, t] {
+      for (int i = 0; i < each; ++i) {
+        const std::string key = "t" + std::to_string(t) + "-" + std::to_string(i);
+        store->Put(key, std::string(200, 'a' + t));
+      }
+    });
+  }
+  for (auto& writer : writers) writer.join();
+
+  const auto stats = store->GetStats();
+  CHECK_EQ(stats.live_keys, std::size_t{threads * each});
+  // With six writers in flight, a flush that covered exactly one write every
+  // time would mean the batching never happened.
+  CHECK(stats.writes_per_flush > 1.0);
+
+  store.reset();
+  auto reopened = OpenAt(dir, options);
+  CHECK(reopened != nullptr);
+  CHECK_EQ(reopened->Keys().size(), std::size_t{threads * each});
+  for (int t = 0; t < threads; ++t) {
+    for (int i = 0; i < each; ++i) {
+      const auto value =
+          reopened->Get("t" + std::to_string(t) + "-" + std::to_string(i));
+      CHECK(value.has_value());
+      CHECK_EQ(value->size(), std::size_t{200});
+      CHECK_EQ((*value)[0], static_cast<char>('a' + t));
+    }
+  }
+  fs::remove_all(dir);
+}
+
+TEST(GroupCommitCanBeTurnedOff) {
+  const std::string dir = TempDir("nogroup");
+  Options options;
+  options.sync = Sync::kAlways;
+  options.group_commit = false;
+  auto store = OpenAt(dir, options);
+  for (int i = 0; i < 40; ++i) {
+    CHECK_OK(store->Put("k" + std::to_string(i), "v"));
+  }
+  // One flush per write, by definition.
+  const auto stats = store->GetStats();
+  CHECK_EQ(stats.flushes, std::uint64_t{40});
+  CHECK_EQ(store->Get("k39").value_or(""), std::string("v"));
+  fs::remove_all(dir);
+}
+
 int main() {
   std::srand(static_cast<unsigned>(::getpid()));
   return harness::RunAll();

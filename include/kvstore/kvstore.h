@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <condition_variable>
 #include <mutex>
 #include <optional>
 #include <shared_mutex>
@@ -38,6 +39,10 @@ enum class Sync {
 
 struct Options {
   Sync sync = Sync::kOs;
+  // Batch concurrent writers into one fsync. Only consulted when
+  // sync == kAlways, where it is the difference between one device round
+  // trip per write and one per batch. Off, every writer pays for its own.
+  bool group_commit = true;
   // Only consulted when sync == kInterval.
   std::uint64_t sync_interval_ms = 1000;
   // A segment is closed and a new one started once it passes this size.
@@ -61,6 +66,10 @@ struct RecoveryReport {
 };
 
 struct Stats {
+  // How many writes the last fsync made durable, averaged. 1.0 means every
+  // writer paid for its own flush; higher means they shared.
+  double writes_per_flush = 0;
+  std::uint64_t flushes = 0;
   std::uint64_t live_keys = 0;
   std::uint64_t segments = 0;
   std::uint64_t bytes_on_disk = 0;
@@ -147,6 +156,9 @@ class Store {
   Status AppendRecord(std::string_view key, std::string_view value,
                       bool tombstone, Entry* entry);
   Status MaybeSyncLocked();
+  // Blocks until everything up to `seq` is on the device, flushing it here
+  // if no other thread is already doing so.
+  Status Durable(std::uint64_t seq);
   std::shared_ptr<Segment> SegmentFor(std::uint32_t segment_id);
   std::string SegmentPath(std::uint32_t id) const;
 
@@ -174,6 +186,19 @@ class Store {
   // Monotonic version stamp. Replay resolves duplicate keys by this rather
   // than by file order, because compaction moves old records into new files.
   std::uint64_t next_seq_ = 1;
+
+  // Group commit. A writer appends under mutex_, then waits here. Whichever
+  // writer finds no flush in progress becomes the leader: it notes how far
+  // the log has been appended, fsyncs once, and publishes that mark. Every
+  // writer whose sequence is at or below the mark is durable and returns,
+  // however many of them there were.
+  std::mutex sync_mutex_;
+  std::condition_variable sync_cv_;
+  std::uint64_t appended_seq_ = 0;
+  std::uint64_t durable_seq_ = 0;
+  bool flushing_ = false;
+  std::uint64_t flushes_ = 0;
+  std::uint64_t flushed_writes_ = 0;
   bool dirty_ = false;
 };
 

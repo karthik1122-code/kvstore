@@ -286,7 +286,17 @@ std::shared_ptr<Segment> Store::SegmentFor(std::uint32_t segment_id) {
 Status Store::MaybeSyncLocked() {
   switch (options_.sync) {
     case Sync::kAlways:
+      // Handled by Durable() after the write lock is released, so that
+      // concurrent writers can share one flush instead of queueing behind
+      // each other's device round trips.
+      if (options_.group_commit) break;
       if (::fsync(write_fd_) != 0) return Status::Error(Errno("fsync"));
+      {
+        std::lock_guard<std::mutex> guard(sync_mutex_);
+        durable_seq_ = appended_seq_;
+        ++flushes_;
+        ++flushed_writes_;
+      }
       dirty_ = false;
       break;
     case Sync::kInterval: {
@@ -332,22 +342,69 @@ Status Store::AppendRecord(std::string_view key, std::string_view value,
 
   active_offset_ += buffer.size();
   segment_bytes_[active_segment_] = active_offset_;
+  {
+    std::lock_guard<std::mutex> guard(sync_mutex_);
+    appended_seq_ = seq;
+  }
   return MaybeSyncLocked();
 }
 
-Status Store::Put(std::string_view key, std::string_view value) {
-  std::unique_lock<RwLock> lock(mutex_);
-  Entry entry;
-  if (Status status = AppendRecord(key, value, false, &entry); !status) {
-    return status;
+// Wait until the log is durable up to `seq`.
+//
+// The thread that finds no flush running becomes the leader. It reads how far
+// the log has been appended, fsyncs once outside the lock so other writers can
+// keep appending meanwhile, then publishes that mark and wakes everyone. A
+// writer whose sequence is at or below the mark is durable and returns without
+// a flush of its own, which is the entire point: under load, one device round
+// trip covers a whole batch of writes.
+Status Store::Durable(std::uint64_t seq) {
+  std::unique_lock<std::mutex> guard(sync_mutex_);
+  while (durable_seq_ < seq) {
+    if (flushing_) {
+      sync_cv_.wait(guard);
+      continue;
+    }
+    flushing_ = true;
+    const std::uint64_t target = appended_seq_;
+    const int fd = write_fd_;
+    guard.unlock();
+    const bool ok = ::fsync(fd) == 0;
+    guard.lock();
+    flushing_ = false;
+    if (ok) {
+      // Count the batch before moving the mark, so the average reflects how
+      // many writers this one flush covered.
+      flushed_writes_ += target - durable_seq_;
+      ++flushes_;
+      if (target > durable_seq_) durable_seq_ = target;
+      dirty_ = false;
+    }
+    sync_cv_.notify_all();
+    if (!ok) return Status::Error(Errno("fsync"));
   }
-  const std::string key_copy(key);
-  auto it = index_.find(key_copy);
-  if (it == index_.end()) {
-    index_.emplace(key_copy, entry);
-  } else {
-    dead_bytes_ += it->second.record_size;
-    it->second = entry;
+  return Status::Ok();
+}
+
+Status Store::Put(std::string_view key, std::string_view value) {
+  std::uint64_t seq = 0;
+  {
+    std::unique_lock<RwLock> lock(mutex_);
+    Entry entry;
+    if (Status status = AppendRecord(key, value, false, &entry); !status) {
+      return status;
+    }
+    seq = entry.timestamp;
+    const std::string key_copy(key);
+    auto it = index_.find(key_copy);
+    if (it == index_.end()) {
+      index_.emplace(key_copy, entry);
+    } else {
+      dead_bytes_ += it->second.record_size;
+      it->second = entry;
+    }
+  }
+  if (options_.sync == Sync::kAlways && options_.group_commit) {
+    return Durable(seq);
   }
   return Status::Ok();
 }
@@ -366,6 +423,11 @@ Status Store::Delete(std::string_view key, bool* existed) {
   // Both the old record and the tombstone are garbage once compaction runs.
   dead_bytes_ += it->second.record_size + entry.record_size;
   index_.erase(it);
+  const std::uint64_t seq = entry.timestamp;
+  lock.unlock();
+  if (options_.sync == Sync::kAlways && options_.group_commit) {
+    return Durable(seq);
+  }
   return Status::Ok();
 }
 
@@ -409,6 +471,12 @@ Stats Store::GetStats() {
   stats.segments = segment_bytes_.size();
   for (const auto& [id, bytes] : segment_bytes_) stats.bytes_on_disk += bytes;
   stats.dead_bytes = dead_bytes_;
+  {
+    std::lock_guard<std::mutex> guard(sync_mutex_);
+    stats.flushes = flushes_;
+    stats.writes_per_flush =
+        flushes_ ? static_cast<double>(flushed_writes_) / flushes_ : 0.0;
+  }
   return stats;
 }
 
