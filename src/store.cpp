@@ -377,7 +377,14 @@ Status Store::Durable(std::uint64_t seq) {
       flushed_writes_ += target - durable_seq_;
       ++flushes_;
       if (target > durable_seq_) durable_seq_ = target;
-      dirty_ = false;
+      // dirty_ is deliberately left alone here. Every other site that touches
+      // it holds the write lock; this one holds sync_mutex_ instead, which is
+      // a data race, and clearing it from here is also wrong: a writer that
+      // appends while this fsync is in flight is not covered by it, so saying
+      // "nothing to flush" could let the destructor skip the final fsync and
+      // drop that write. Durability is tracked by durable_seq_, which is
+      // exact; dirty_ stays a conservative write-lock-side hint, and the worst
+      // it costs is one redundant fsync at close or at a segment roll.
     }
     sync_cv_.notify_all();
     if (!ok) return Status::Error(Errno("fsync"));
