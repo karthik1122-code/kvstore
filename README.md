@@ -132,7 +132,10 @@ power-loss test. Testing that honestly needs hardware you can cut power to,
 and no amount of `fsync` in a unit test substitutes for it.
 
 CI runs the suite on Linux and macOS, and the unit tests again under the
-address, thread and undefined-behaviour sanitizers.
+address, thread and undefined-behaviour sanitizers. The suite is clean under
+ThreadSanitizer; the one race it did find was in the test itself, a loop
+counter captured by reference, which is a good argument for running the
+sanitizer over the tests and not only the library.
 
 ## Benchmarks
 

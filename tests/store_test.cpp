@@ -261,8 +261,8 @@ TEST(CompactionIsSafeWhileReadersRun) {
   std::atomic<int> bad{0};
   std::vector<std::thread> readers;
   for (int t = 0; t < 3; ++t) {
-    readers.emplace_back([&] {
-      std::mt19937 rng(7 + t);
+    readers.emplace_back([&, seed = t] {
+      std::mt19937 rng(7 + seed);
       while (running.load()) {
         const auto value = store->Get("k" + std::to_string(rng() % keys));
         if (!value.has_value() || value->size() != 200) ++bad;
