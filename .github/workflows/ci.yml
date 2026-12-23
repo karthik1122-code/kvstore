@@ -55,3 +55,14 @@ jobs:
         run: ./build/store_test
       - name: Compaction tests under ${{ matrix.sanitizer }}
         run: ./build/compact_test
+
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Kill the browser build 300 times
+        run: node --test web/site.test.mjs
