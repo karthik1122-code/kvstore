@@ -18,6 +18,10 @@ add_executable(store_test tests/store_test.cpp)
 target_link_libraries(store_test PRIVATE kvstore)
 add_test(NAME store_test COMMAND store_test)
 
+add_executable(compact_test tests/compact_test.cpp)
+target_link_libraries(compact_test PRIVATE kvstore)
+add_test(NAME compact_test COMMAND compact_test)
+
 add_executable(crash_test tests/crash_test.cpp)
 target_link_libraries(crash_test PRIVATE kvstore)
 add_test(NAME crash_test COMMAND crash_test 20)

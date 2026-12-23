@@ -152,7 +152,12 @@ class Store {
   Status ReplaySegment(std::uint32_t id, const std::string& path);
   Status OpenWritableSegment(std::uint32_t id);
   Status RollSegmentIfNeeded(std::uint64_t incoming_bytes);
-  std::uint32_t NextSegmentId() const;
+  // Hands out a segment id nobody else will get. Caller holds mutex_.
+  std::uint32_t TakeSegmentId() { return next_segment_id_++; }
+  // Records on disk that the merge is complete and `sealed` can go.
+  Status WriteMergeMark(const std::vector<std::uint32_t>& sealed);
+  // Deletes whatever an interrupted merge had left to delete.
+  Status FinishInterruptedMerge();
   Status AppendRecord(std::string_view key, std::string_view value,
                       bool tombstone, Entry* entry);
   Status MaybeSyncLocked();
@@ -181,6 +186,9 @@ class Store {
 
   int write_fd_ = -1;
   std::uint32_t active_segment_ = 0;
+  // Writers and a running merge both create segments, so ids come from one
+  // counter instead of being guessed from what is on disk.
+  std::uint32_t next_segment_id_ = 1;
   std::uint64_t active_offset_ = 0;
   std::uint64_t last_sync_ms_ = 0;
   // Monotonic version stamp. Replay resolves duplicate keys by this rather
