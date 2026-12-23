@@ -82,6 +82,14 @@ sequence number, so a write that lands mid-merge still wins. When the merge
 finishes, only keys whose sequence is unchanged are repointed, and the old
 segments are unlinked.
 
+Merged segments leave tombstones out, so deleting the old files one by one is
+not safe on its own. Lose power after the file holding a tombstone is gone and
+before the file holding the value it cancelled, and the deleted key is back.
+So the switch is a single step: once the merged files are flushed, a small file
+named `merge.done` listing the old segments is renamed into place. If the
+process dies before that, every old segment is still there. If it dies after,
+the next open finishes deleting them before it reads anything.
+
 Retiring a segment while a read is in flight is handled by reference counting:
 readers hold a `shared_ptr` to the open file for the duration of the read, so
 the descriptor closes when the last reader lets go, not when compaction says
@@ -108,6 +116,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 ./build/store_test     # 13 tests
 ./build/crash_test 20  # SIGKILL rounds
+./build/compact_test   # 4 tests
 ```
 
 `store_test` covers the basics, reopen-and-replay, a torn tail record, a
@@ -132,6 +141,20 @@ leaves the kernel page cache intact, so it exercises torn records and partial
 appends, which is where log-structured stores actually break. It is not a
 power-loss test. Testing that honestly needs hardware you can cut power to,
 and no amount of `fsync` in a unit test substitutes for it.
+
+`compact_test` covers what compaction can get wrong. It kills the process after
+each individual `unlink`, rolls segments from a writer while a merge is running,
+opens more segments than the process may have files open, and makes a live
+record unreadable halfway through. Each of the four failed on the first version
+of this code:
+
+- a deleted key could come back after a crash during clean-up
+- a writer and a merge could pick the same segment number and write into the
+  same file, which corrupted most of the records in the test
+- the cache of open segments had no limit, so with enough segments reads
+  started returning nothing
+- a live record the merge could not read was skipped, and then the file holding
+  the only copy was deleted
 
 CI runs the suite on Linux and macOS, and the unit tests again under the
 address, thread and undefined-behaviour sanitizers. The suite is clean under
@@ -213,6 +236,8 @@ page cache of its own to walk.
 - No range scans. A hash index has no ordering; that needs an LSM tree or a
   B-tree.
 
+- `Get` returns nothing both for a missing key and for a failed read. It should
+  tell them apart.
 - Compaction is manual. There is no background thread deciding when to run it.
 
 ## Layout
