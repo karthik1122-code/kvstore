@@ -253,9 +253,10 @@ python3 -m http.server 8000 --directory site
 node --test web/site.test.mjs     # 300 kills against the browser build
 ```
 
-The 3D view is [three.js](https://threejs.org) and the page motion is
-[Motion](https://motion.dev), both MIT and bundled. To put it online, point any
-static host at `site/`; on Vercel, set the root directory to `site`.
+Page motion is [Motion](https://motion.dev) (MIT, bundled). The picture is
+*Waterloo Bridge, Gray Weather* by Claude Monet (1900), a public-domain image
+from the Art Institute of Chicago with its colours lifted. To put it online,
+point any static host at `site/`; on Vercel, set the root directory to `site`.
 
 ## Layout
 
