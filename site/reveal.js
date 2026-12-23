@@ -5,15 +5,13 @@ export const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const EASE = [.22, 1, .36, 1];
 const below = el => el.getBoundingClientRect().top > innerHeight * .92;
 
-/** Splits a headline into words that rise out of a soft blur, in reading order. */
+/** Cuts the headline in half, like a write that was interrupted, then heals it. A copy of the lower half slides back into place. */
 function headline(el, delay = 0) {
-  const words = [];
-  const walk = node => [...node.childNodes].forEach(n => {
-    if (n.nodeType === 3) { const f = document.createDocumentFragment(); n.data.split(/(\s+)/).forEach(t => { if (!t.trim()) { if (t) f.append(' '); return; } const s = document.createElement('span'); s.className = 'w'; s.textContent = t; words.push(s); f.append(s); }); n.replaceWith(f); }
-    else if (n.nodeType === 1 && n.tagName !== 'BR') walk(n);
-  });
-  walk(el);
-  animate(words, { opacity: [0, 1], y: ['.5em', 0], filter: ['blur(10px)', 'blur(0px)'] }, { duration: .9, delay: stagger(.055, { startDelay: delay }), ease: EASE });
+  const low = el.cloneNode(true), at = getComputedStyle(el); low.setAttribute('aria-hidden', 'true'); low.removeAttribute('id');
+  const box = document.createElement('div'); el.replaceWith(box); box.append(el, low); box.style.cssText = `position:relative;display:${at.display === 'inline' ? 'inline-block' : 'block'}`; low.style.cssText += `;position:absolute;inset:0;margin:0;opacity:1;width:100%`; box.style.margin = at.margin; el.style.margin = 0;
+  const cut = 'polygon(-5% -20%,105% -20%,105% 47%,78% 52%,55% 46%,30% 54%,-5% 49%)', rest = 'polygon(-5% 49%,30% 54%,55% 46%,78% 52%,105% 47%,105% 130%,-5% 130%)'; el.style.clipPath = cut; low.style.clipPath = rest;
+  animate(el, { x: [0, -26, -26, 0], y: [0, -7, -7, 0], opacity: [0, 1, 1, 1] }, { duration: 1.45, delay, times: [0, .18, .62, 1], ease: EASE });
+  animate(low, { x: [0, 30, 30, 0], y: [0, 9, 9, 0], opacity: [0, 1, 1, 1] }, { duration: 1.45, delay, times: [0, .18, .62, 1], ease: EASE }).finished.then(() => { low.remove(); el.style.clipPath = ''; });
 }
 
 export function reveal() {
