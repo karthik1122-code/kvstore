@@ -240,6 +240,23 @@ page cache of its own to walk.
   tell them apart.
 - Compaction is manual. There is no background thread deciding when to run it.
 
+## The site
+
+`site/` is one static page with the store running in it: `src/` compiled to
+WebAssembly without changes (`web/build.sh`), writing to a disk kept in memory
+(`site/disk.js`). Killing it there cuts a write off at a chosen byte and throws
+the instance away, so the recovery you see is `Store::Open` doing its job on
+what was left.
+
+```
+python3 -m http.server 8000 --directory site
+node --test web/site.test.mjs     # 300 kills against the browser build
+```
+
+The 3D view is [three.js](https://threejs.org) and the page motion is
+[Motion](https://motion.dev), both MIT and bundled. To put it online, point any
+static host at `site/`; on Vercel, set the root directory to `site`.
+
 ## Layout
 
 ```
@@ -248,4 +265,6 @@ src/               record encoding, CRC-32C, the store itself
 tests/             unit tests, crash tests, a small test harness
 bench/             the benchmark harness
 tools/             the kv command line
+site/              the web page
+web/               the browser build and its tests
 ```

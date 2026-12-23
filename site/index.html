@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kvstore: kill it mid-write</title>
+<meta name="description" content="A crash-safe key-value store in C++17. The real engine runs in this page: write to it, kill it halfway through a write, and watch it recover.">
+<meta property="og:title" content="kvstore: kill it mid-write">
+<meta property="og:description" content="A crash-safe key-value store in C++17. Kill it halfway through a write and watch it recover.">
+<meta property="og:image" content="/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#7ad3d8">
+<link rel="icon" href="/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400..700&family=Newsreader:ital,opsz,wght@1,6..72,400..500&display=swap">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the main content</a>
+<nav class="pillnav" id="nav" aria-label="Main"><a class="logo" href="#hero" aria-label="kvstore, back to the top"><img src="/icon.svg" width="26" height="26" alt="">kvstore</a><a href="#proof">Proof</a><a href="https://github.com/karthik1122-code/kvstore#readme">How it works</a><a class="go" href="https://github.com/karthik1122-code/kvstore">Source code</a></nav>
+<main id="main">
+<section class="hero" id="hero">
+  <canvas id="floor" role="img" aria-label="The log on disk: one block for each record, one row for each file, newest in front."></canvas>
+  <div class="say"><h1>Kill it mid-write.<br>It comes back <em>right</em>.</h1><p data-first>A crash-safe key-value store in C++17. The real engine is running in this page, and every block below is a record it wrote.</p></div>
+  <aside class="mem" id="mem" aria-label="The index in memory"><header><b>In memory</b><span id="mem-n">0 keys</span></header><ul id="keys"></ul><p class="gone" id="gone" hidden>Gone with the process. Only the blocks on disk are left.</p></aside>
+  <div class="dock">
+    <p id="log" role="status" aria-live="polite">Loading the engine</p>
+    <div class="do"><button class="btn main" id="kill" type="button">Kill it mid-write</button><button class="btn" id="compact" type="button">Compact</button></div>
+    <form id="write"><label class="sr" for="k">Key</label><input id="k" value="city" maxlength="24" autocomplete="off" required><label class="sr" for="v">Value</label><input id="v" value="Hyderabad" maxlength="60" autocomplete="off" required><button class="btn" type="submit">Write</button></form>
+  </div>
+</section>
+
+<section class="proof" id="proof"><div class="in">
+  <h2>Don't take its word. <em>Break it.</em></h2>
+  <div class="cards">
+    <article class="c c-kill"><header><h3>Fifty kills</h3><p>Each one cuts it off at a random byte, restarts it, and checks every write it had confirmed.</p></header>
+      <div class="grid" id="grid" aria-hidden="true"></div>
+      <div class="sum"><p class="zero"><b id="lost">0</b> confirmed writes lost</p><p class="small"><span id="n-w">0</span> writes, <span id="n-t">0 torn records</span></p><button class="btn main" id="fifty" type="button">Kill it 50 times</button></div></article>
+    <article class="c c-byte"><header><h3>One wrong bit</h3><p>Click any byte of this record. The store opens the file again and decides.</p></header>
+      <div class="hex" id="hex"></div><div class="verdict" id="verdict" aria-live="polite"><b></b><span></span></div></article>
+    <article class="c c-race"><header><h3>Next to SQLite</h3><p>256-byte values, two cores, the same safety settings. It loses the first one.</p></header><div class="race" id="race"></div></article>
+  </div>
+  <p class="limits">Keys have to fit in memory, there are no range queries, and one thread writes at a time. A kill is not a power cut, and this page doesn't claim it is.</p>
+</div></section>
+</main>
+<footer class="foot"><div class="in"><h2>Four lines to <em>your own.</em></h2><div class="code"><pre id="code">git clone https://github.com/karthik1122-code/kvstore
+cd kvstore
+cmake -S . -B build &amp;&amp; cmake --build build -j
+./build/kv ./data put city Hyderabad</pre><button id="copy" type="button">Copy</button></div>
+<p class="by"><a class="logo" href="#hero"><img src="/icon.svg" width="26" height="26" alt="">kvstore</a><span>Built by <a href="https://karthikuppari.vercel.app/">Karthik Uppari</a></span></p></div></footer>
+<script type="module" src="/site.js"></script>
+</body>
+</html>
