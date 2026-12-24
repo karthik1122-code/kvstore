@@ -1,5 +1,5 @@
 // Page motion, on Motion (motion.dev). Everything is visible without this file; it only adds the arrival.
-import { animate, inView, scroll, stagger } from '/motion.js';
+import { animate, inView, scroll, stagger } from './motion.js';
 
 export const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const EASE = [.22, 1, .36, 1];

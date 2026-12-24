@@ -1,5 +1,7 @@
 # kvstore
 
+[Kill it in your browser](https://karthikuppari.vercel.app/labs/kvstore/)
+
 A crash-safe, log-structured key-value store in C++17. Writes append to a log
 and are indexed in memory, so a put is one sequential write and a get is one
 disk read. The log on disk is the only source of truth: the index is rebuilt
