@@ -1,0 +1,27 @@
+name: macOS
+
+# This store's durability rests on fsync, and on macOS plain fsync does not reach the disk: only F_FULLFSYNC does. So
+# macOS is the one platform where a durability bug could hide. GitHub often never hands out a free macOS machine, and a
+# job that never starts counts as a failure, so this runs on its own, weekly and by hand, instead of marking every commit.
+on:
+  schedule:
+    - cron: "17 3 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build -j
+      - name: Unit tests
+        run: ./build/store_test
+      - name: Crash tests
+        run: ./build/crash_test 20
+      - name: Compaction tests
+        run: ./build/compact_test

@@ -156,7 +156,7 @@ of this code:
 - a live record the merge could not read was skipped, and then the file holding
   the only copy was deleted
 
-CI runs the suite on Linux and macOS, and the unit tests again under the
+CI runs the suite on Linux for every change and on macOS weekly, and the unit tests again under the
 address, thread and undefined-behaviour sanitizers. The suite is clean under
 ThreadSanitizer; the one race it did find was in the test itself, a loop
 counter captured by reference, which is a good argument for running the
