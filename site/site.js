@@ -1,9 +1,9 @@
-import { Disk, Process, Killed, records, crashRound } from '/disk.js';
-import { reveal, animate, inView, still } from '/reveal.js';
+import { Disk, Process, Killed, records, crashRound } from './disk.js';
+import { reveal, animate, inView, still } from './reveal.js';
 const $ = id => document.getElementById(id), el = (t, c = '', x = '') => { const n = document.createElement(t); if (c) n.className = c; if (x !== '') n.textContent = x; return n; };
 const nap = ms => new Promise(r => setTimeout(r, still ? Math.min(ms, 60) : ms)), num = n => n.toLocaleString('en-US'), SEG = { segmentBytes: 262 };
 reveal();
-const engine = WebAssembly.compileStreaming ? WebAssembly.compileStreaming(fetch('/kvstore.wasm')).catch(async () => WebAssembly.compile(await (await fetch('/kvstore.wasm')).arrayBuffer())) : fetch('/kvstore.wasm').then(r => r.arrayBuffer()).then(b => WebAssembly.compile(b));
+const engine = WebAssembly.compileStreaming ? WebAssembly.compileStreaming(fetch('kvstore.wasm')).catch(async () => WebAssembly.compile(await (await fetch('kvstore.wasm')).arrayBuffer())) : fetch('kvstore.wasm').then(r => r.arrayBuffer()).then(b => WebAssembly.compile(b));
 
 /* ---------- the live store ---------- */
 (async () => {

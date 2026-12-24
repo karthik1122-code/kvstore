@@ -7,22 +7,22 @@
 <meta name="description" content="A crash-safe key-value store in C++17. The real engine runs in this page: write to it, kill it halfway through a write, and watch it recover.">
 <meta property="og:title" content="kvstore: a database you can kill mid-write">
 <meta property="og:description" content="A crash-safe key-value store in C++17. Kill it halfway through a write and watch it recover.">
-<meta property="og:image" content="/og.png">
+<meta property="og:image" content="https://karthikuppari.vercel.app/labs/kvstore/og.png">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="/icon.svg">
+<link rel="canonical" href="https://karthikuppari.vercel.app/labs/kvstore/"><link rel="icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400..600&display=swap">
-<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="site.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the main content</a>
 <div class="rails">
-<header class="nav"><a class="logo" href="/" aria-label="kvstore home"><img src="/icon.svg" width="26" height="26" alt="">kvstore</a><nav aria-label="Main"><a href="#demo">Demo</a><a href="#proof">Proof</a><a href="https://github.com/karthik1122-code/kvstore#readme">Docs</a></nav><a class="btn dark sm" href="https://github.com/karthik1122-code/kvstore">Source code</a></header>
+<header class="nav"><a class="logo" href="./" aria-label="kvstore home"><img src="icon.svg" width="26" height="26" alt="">kvstore</a><nav aria-label="Main"><a href="#demo">Demo</a><a href="#proof">Proof</a><a href="https://github.com/karthik1122-code/kvstore#readme">Docs</a></nav><a class="btn dark sm" href="https://github.com/karthik1122-code/kvstore">Source code</a></header>
 <main id="main">
 <section class="say"><h1>The database you can <br>kill mid-write</h1><p data-first>A crash-safe key-value store in C++17. The real engine is running below, so go ahead and pull the plug.</p>
   <button class="btn dark arrow" id="kill" type="button" data-first><span>Kill it mid-write</span><i aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M10 4v11M5 10.500l5 5 5-5"/></svg></i></button></section>
 
-<section class="stage" id="demo"><img class="mist" src="/mist.webp" width="2200" height="1216" alt="" fetchpriority="high"><div class="dusk" aria-hidden="true"></div>
+<section class="stage" id="demo"><img class="mist" src="mist.webp" width="2200" height="1216" alt="" fetchpriority="high"><div class="dusk" aria-hidden="true"></div>
   <p class="tab" id="log" role="status" aria-live="polite">Loading the engine</p>
   <div class="win" id="win" data-first>
     <div class="bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><b>data</b><form id="write"><label class="sr" for="k">Key</label><input id="k" value="city" maxlength="24" autocomplete="off" required><label class="sr" for="v">Value</label><input id="v" value="Hyderabad" maxlength="60" autocomplete="off" required><button class="btn sm teal" type="submit">Write</button></form><button class="btn sm" id="compact" type="button">Compact</button></div>
@@ -46,8 +46,8 @@
 cd kvstore
 cmake -S . -B build &amp;&amp; cmake --build build -j
 ./build/kv ./data put city Hyderabad</pre><button class="btn sm" id="copy" type="button">Copy</button></div>
-  <p class="by"><span>Built by <a href="https://karthikuppari.vercel.app/">Karthik Uppari</a></span><span>Painting: Claude Monet, Waterloo Bridge, Gray Weather, 1900. Public domain, colours lifted.</span></p><div class="mark" aria-hidden="true">kvstore</div></footer>
+  <p class="by"><span>Built by <a href="https://karthikuppari.vercel.app/">Karthik Uppari</a></span><span>Painting: Monet, Waterloo Bridge, Gray Weather, 1900. Public domain, colours lifted.</span></p><div class="mark" aria-hidden="true">kvstore</div></footer>
 </div>
-<script type="module" src="/site.js"></script>
+<script type="module" src="site.js"></script>
 </body>
 </html>
