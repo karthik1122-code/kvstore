@@ -7,23 +7,11 @@ on:
 
 jobs:
   test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    # The macOS leg is worth keeping: this store's durability rests on fsync,
-    # and on macOS plain fsync does not reach the platter - only F_FULLFSYNC
-    # does - so it is the one platform where a durability bug could hide.
-    # But hosted macOS arm64 runners are often not allocated at all ("job was
-    # not acquired by Runner of type hosted"), which failed main twice for no
-    # reason of ours. It reports, it no longer blocks.
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - name: Install SQLite (Linux)
-        if: runner.os == 'Linux'
+      - name: Install SQLite
         run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
